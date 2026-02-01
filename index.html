@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Estoque App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --roxo:#6d28d9;
+  --roxo2:#8b5cf6;
+  --bg:#f5f3ff;
+  --card:#ffffff;
+  --cinza:#e5e7eb;
+  --texto:#1f2937;
+  --verde:#16a34a;
+  --vermelho:#dc2626;
+  --amarelo:#facc15;
+}
+
+*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}
+
+body{background:var(--bg);color:var(--texto)}
+
+header{
+  background:linear-gradient(135deg,var(--roxo),var(--roxo2));
+  padding:20px;
+  color:white;
+  border-radius:0 0 28px 28px;
+}
+
+header h1{font-size:20px}
+header p{font-size:13px;opacity:.9}
+
+.container{max-width:480px;margin:auto;padding:16px}
+
+.card{
+  background:var(--card);
+  border-radius:20px;
+  padding:16px;
+  margin-bottom:16px;
+  box-shadow:0 8px 20px rgba(0,0,0,.08);
+}
+
+.card h2{font-size:15px;margin-bottom:10px}
+
+input,select{
+  width:100%;
+  padding:11px;
+  border-radius:14px;
+  border:1px solid var(--cinza);
+  margin-bottom:10px;
+  font-size:14px;
+}
+
+button{
+  width:100%;
+  padding:12px;
+  border-radius:16px;
+  border:none;
+  background:var(--roxo);
+  color:white;
+  font-weight:600;
+}
+
+.produto{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:12px;
+  border-radius:16px;
+  background:var(--bg);
+  margin-bottom:8px;
+}
+
+.produto small{font-size:12px;color:#6b7280}
+.produto strong.baixo{color:var(--vermelho)}
+
+.acoes button{
+  background:none;
+  border:none;
+  font-size:18px;
+  margin-left:6px;
+}
+
+.alerta{
+  background:#fef3c7;
+  color:#92400e;
+  padding:10px;
+  border-radius:14px;
+  font-size:13px;
+  margin-bottom:10px;
+}
+
+.dashboard{
+  display:flex;
+  justify-content:space-between;
+  margin-bottom:10px;
+}
+
+.kpi{
+  background:var(--bg);
+  border-radius:16px;
+  padding:12px;
+  width:48%;
+}
+
+.kpi span{font-size:12px;color:#6b7280}
+.kpi strong{font-size:20px}
+
+.log{
+  font-size:13px;
+  padding:8px 0;
+  border-bottom:1px solid var(--cinza);
+}
+
+.setup{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.6);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.setup .card{width:90%}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1 id="titulo">📦 Meu Estoque</h1>
+  <p>Controle simples e profissional</p>
+</header>
+
+<div class="container">
+
+  <div id="alertas"></div>
+
+  <div class="card">
+    <h2>Cadastrar produto</h2>
+    <input id="nome" placeholder="Nome do produto">
+    <input id="categoria" placeholder="Categoria">
+    <input id="quantidade" type="number" placeholder="Quantidade inicial">
+    <input id="minimo" type="number" placeholder="Estoque mínimo">
+    <button onclick="addProduto()">Adicionar produto</button>
+  </div>
+
+  <div class="card">
+    <h2>Produtos</h2>
+    <select id="filtroCat" onchange="render()"></select>
+    <input type="date" id="filtroData" onchange="render()">
+    <div id="lista"></div>
+  </div>
+
+  <div class="card">
+    <h2>Resumo</h2>
+    <div class="dashboard">
+      <div class="kpi"><span>Produtos</span><br><strong id="totalProd">0</strong></div>
+      <div class="kpi"><span>Críticos</span><br><strong id="baixo">0</strong></div>
+    </div>
+    <canvas id="grafico"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>Histórico</h2>
+    <div id="logs"></div>
+  </div>
+
+</div>
+
+<div id="setup" class="setup" style="display:none">
+  <div class="card">
+    <h2>Configuração rápida</h2>
+    <input id="nomeNegocio" placeholder="Nome do negócio">
+    <input id="catPadrao" placeholder="Categoria principal">
+    <input id="minPadrao" type="number" placeholder="Estoque mínimo padrão">
+    <button onclick="salvarSetup()">Concluir</button>
+  </div>
+</div>
+
+<script>
+let produtos=JSON.parse(localStorage.getItem("produtos"))||[];
+let logs=JSON.parse(localStorage.getItem("logs"))||[];
+let config=JSON.parse(localStorage.getItem("config"));
+
+function hoje(){return new Date().toLocaleDateString();}
+
+function salvar(){
+  localStorage.setItem("produtos",JSON.stringify(produtos));
+  localStorage.setItem("logs",JSON.stringify(logs));
+  render();
+}
+
+function addProduto(){
+  produtos.push({
+    nome:nome.value,
+    cat:categoria.value||config.catPadrao,
+    qtd:+quantidade.value,
+    min:+minimo.value||config.minPadrao,
+    data:hoje(),
+    ultima:hoje()
+  });
+  logs.unshift(`📦 ${nome.value} cadastrado em ${hoje()}`);
+  nome.value=categoria.value=quantidade.value=minimo.value="";
+  salvar();
+}
+
+function mover(i,v){
+  produtos[i].qtd+=v;
+  produtos[i].ultima=hoje();
+  logs.unshift(`${v>0?"➕":"➖"} ${produtos[i].nome} em ${hoje()}`);
+  salvar();
+}
+
+function render(){
+  const cats=[...new Set(produtos.map(p=>p.cat))];
+  filtroCat.innerHTML=`<option value="">Todas</option>`+cats.map(c=>`<option>${c}</option>`).join("");
+
+  lista.innerHTML="";
+  let baixo=0;
+  alertas.innerHTML="";
+
+  produtos.forEach((p,i)=>{
+    if(filtroCat.value && p.cat!==filtroCat.value)return;
+    if(filtroData.value && p.data!==new Date(filtroData.value).toLocaleDateString())return;
+    if(p.qtd<=p.min){
+      baixo++;
+      alertas.innerHTML+=`<div class="alerta">⚠ ${p.nome} em estoque crítico</div>`;
+    }
+
+    lista.innerHTML+=`
+    <div class="produto">
+      <div>
+        <strong class="${p.qtd<=p.min?"baixo":""}">${p.nome}</strong><br>
+        <small>${p.cat} • ${p.qtd} un • ${p.data}</small>
+      </div>
+      <div class="acoes">
+        <button onclick="mover(${i},1)">➕</button>
+        <button onclick="mover(${i},-1)">➖</button>
+      </div>
+    </div>`;
+  });
+
+  totalProd.innerText=produtos.length;
+  baixo.innerText=baixo;
+
+  logsDiv.innerHTML="";
+  logs.forEach(l=>logsDiv.innerHTML+=`<div class="log">${l}</div>`);
+
+  grafico();
+}
+
+let chart;
+function grafico(){
+  const ctx=document.getElementById("grafico");
+  if(chart)chart.destroy();
+  chart=new Chart(ctx,{
+    type:"doughnut",
+    data:{
+      labels:produtos.map(p=>p.nome),
+      datasets:[{data:produtos.map(p=>p.qtd),backgroundColor:["#6d28d9","#8b5cf6","#a78bfa","#c4b5fd"]}]
+    },
+    options:{plugins:{legend:{position:"bottom"}}}
+  });
+}
+
+function salvarSetup(){
+  config={
+    nome:nomeNegocio.value,
+    catPadrao:catPadrao.value,
+    minPadrao:+minPadrao.value
+  };
+  localStorage.setItem("config",JSON.stringify(config));
+  titulo.innerText="📦 "+config.nome;
+  setup.style.display="none";
+}
+
+if(!config){
+  setup.style.display="flex";
+}else{
+  titulo.innerText="📦 "+config.nome;
+}
+
+render();
+</script>
+
+</body>
+</html>
